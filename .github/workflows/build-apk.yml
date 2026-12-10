@@ -160,7 +160,8 @@ jobs:
 
       - name: 编译
         env:
-          TASK: ${{ inputs.task || ':TMessagesProj_App:assembleAfatRelease' }}
+          # push 触发时默认编 debug：release 会跑 R8，首次验证不该引入混淆变量
+          TASK: ${{ inputs.task || ':TMessagesProj_App:assembleAfatDebug' }}
         run: |
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace \
