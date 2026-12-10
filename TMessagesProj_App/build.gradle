@@ -17,6 +17,8 @@ configurations.all {
 
 dependencies {
     implementation project(':TMessagesProj')
+    // 隧道内核（方案 A）：gomobile 构建的 Xray 核心，arm64 单个 .so 约 11 MB（压缩后）
+    implementation files('../TMessagesProj/libs/libv2ray.aar')
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation files('../TMessagesProj/libs/libgsaverification-client.aar')
 }
@@ -63,6 +65,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // libv2ray.aar 带 4 个 ABI，每个 libgojni.so 34 MB；只保留 arm64 否则 APK 多出 45 MB
+            excludes += ['lib/armeabi-v7a/**', 'lib/x86/**', 'lib/x86_64/**']
         }
     }
 

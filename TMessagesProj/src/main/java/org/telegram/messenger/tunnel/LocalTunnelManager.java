@@ -1,0 +1,151 @@
+package org.telegram.messenger.tunnel;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.utils.proxy.ProxySettings;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+
+/**
+ * 本地隧道生命周期：起内核 → 把 tgnet 接到 127.0.0.1 → 守护 → 可回退。
+ *
+ * <p>接线只用一个官方公开方法：
+ * <pre>
+ *   ConnectionsManager.setProxySettings(boolean enabled, ProxySettings settings)
+ * </pre>
+ * 传 {@code ProxySettings.Type.SOCKS5} + {@code 127.0.0.1:<本地端口>}。
+ *
+ * <p><b>注意：</b>本文件依赖 Android SDK 与 Telegram 内部类，需随工程编译验证。
+ */
+public final class LocalTunnelManager {
+
+    public static final int STATE_STOPPED = 0;
+    public static final int STATE_STARTING = 1;
+    public static final int STATE_RUNNING = 2;
+    public static final int STATE_ERROR = 3;
+
+    public interface Listener {
+        void onStateChanged(int state, String message);
+    }
+
+    private static volatile int state = STATE_STOPPED;
+    private static volatile int localPort;
+    private static volatile Listener listener;
+
+    private LocalTunnelManager() {
+    }
+
+    public static void setListener(Listener l) {
+        listener = l;
+    }
+
+    public static int getState() {
+        return state;
+    }
+
+    public static int getLocalPort() {
+        return localPort;
+    }
+
+    public static boolean isRunning() {
+        return state == STATE_RUNNING && localPort != 0 && TunnelCore.isRunning();
+    }
+
+    /**
+     * 启动隧道。调用方负责在后台线程执行（内核启动会阻塞几百毫秒）。
+     */
+    public static synchronized boolean start(VlessConfig config, String envPath) {
+        if (isRunning()) {
+            return true;
+        }
+        setState(STATE_STARTING, null);
+        int port = 0;
+        try {
+            port = pickFreeLoopbackPort();
+            String json = KernelConfigBuilder.build(config, port);
+            if (!TunnelCore.start(envPath, json)) {
+                setState(STATE_ERROR, "内核启动失败");
+                return false;
+            }
+            localPort = port;
+            attachToTelegram(port);
+            setState(STATE_RUNNING, null);
+            return true;
+        } catch (VlessParseException e) {
+            FileLog.e(e);
+            setState(STATE_ERROR, e.getMessage());
+            return false;
+        } catch (IOException e) {
+            FileLog.e(e);
+            setState(STATE_ERROR, "找不到可用的本地端口");
+            return false;
+        }
+    }
+
+    public static synchronized void stop() {
+        TunnelCore.stop();
+        localPort = 0;
+        detachFromTelegram();
+        setState(STATE_STOPPED, null);
+    }
+
+    /**
+     * 用 Telegram 自带的 checkProxy 做健康检查 —— 量的是"能不能连上 Telegram DC"，
+     * 而不是随便 ping 一个网站。
+     */
+    public static void checkHealth(final long timeoutMs) {
+        final int port = localPort;
+        if (port == 0) {
+            return;
+        }
+        final ProxySettings settings = ProxySettings.builder()
+                .setType(ProxySettings.Type.SOCKS5)
+                .setAddress("127.0.0.1")
+                .setPort(port)
+                .build();
+        // time == -1 表示不可用，否则是真实 ping 值
+        ConnectionsManager.getInstance(UserConfig.selectedAccount)
+                .checkProxy(settings, time -> {
+                    if (time == -1) {
+                        FileLog.e("tunnel health check failed");
+                        setState(STATE_ERROR, "隧道已断开");
+                    }
+                });
+    }
+
+    // ------------------------------------------------------------------
+
+    private static void attachToTelegram(int port) {
+        ProxySettings settings = ProxySettings.builder()
+                .setType(ProxySettings.Type.SOCKS5)
+                .setAddress("127.0.0.1")
+                .setPort(port)
+                .build();
+        ConnectionsManager.setProxySettings(true, settings);
+        // 注意：这里只切了 tgnet。UI 上的"当前代理"（SharedConfig.currentProxy）
+        // 要不要同步，取决于后续任务 4 的互斥策略，先不擅自改。
+    }
+
+    private static void detachFromTelegram() {
+        ConnectionsManager.setProxySettings(false, null);
+    }
+
+    /** 先 bind 0 让系统挑一个空闲端口，再释放给内核用。 */
+    private static int pickFreeLoopbackPort() throws IOException {
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            return s.getLocalPort();
+        }
+    }
+
+    private static void setState(int newState, String message) {
+        state = newState;
+        Listener l = listener;
+        if (l != null) {
+            AndroidUtilities.runOnUIThread(() -> l.onStateChanged(newState, message));
+        }
+    }
+}

@@ -1,0 +1,175 @@
+name: Build Telegram Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "构建任务（afat=出 APK，bundleAfat=出 AAB）"
+        required: true
+        default: ":TMessagesProj_App:assembleAfatRelease"
+        type: choice
+        options:
+          - ":TMessagesProj_App:assembleAfatRelease"
+          - ":TMessagesProj_App:assembleAfatDebug"
+          - ":TMessagesProj_App:bundleBundleAfatRelease"
+      arm64_only:
+        description: "只编 arm64-v8a（省 3/4 NDK 时间与磁盘；隧道内核也只支持 arm64）"
+        required: true
+        default: true
+        type: boolean
+  push:
+    branches: [master, main, 'feature/**']
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_API: "36"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+  ANDROID_NDK: "27.2.12479018"
+  ANDROID_CMAKE: "3.22.1"
+  LIBV2RAY_URL: "https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.2/libv2ray.aar"
+
+jobs:
+  build:
+    name: assemble
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+
+    steps:
+      - name: 释放磁盘空间
+        uses: jlumbroso/free-disk-space@main
+        with:
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          tool-cache: true
+          swap-storage: false
+
+      - name: 拉取源码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: false
+
+      - name: 拉取子模块（浅克隆）
+        run: |
+          set -euo pipefail
+          git submodule update --init --recursive --depth=1
+          echo "子模块数：$(git submodule status | wc -l)"
+
+      - name: 下载隧道内核 AAR
+        # 不在仓库里放 60 MB 二进制，构建时现拉
+        run: |
+          set -euo pipefail
+          mkdir -p TMessagesProj/libs
+          curl -fL --retry 3 --max-time 300 -o TMessagesProj/libs/libv2ray.aar "$LIBV2RAY_URL"
+          ls -lh TMessagesProj/libs/libv2ray.aar
+          unzip -l TMessagesProj/libs/libv2ray.aar | grep -c '\.so' || true
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: 安装 Android SDK / NDK / CMake
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          if ! command -v sdkmanager >/dev/null 2>&1; then
+            echo "runner 未带 sdkmanager，改用官方 cmdline-tools"
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip -o /tmp/clt.zip
+            unzip -q /tmp/clt.zip -d /tmp/clt
+            mv /tmp/clt/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+            export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          fi
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-${ANDROID_API}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK}" \
+            "cmake;${ANDROID_CMAKE}"
+          echo "$ANDROID_HOME" >> "$GITHUB_PATH"
+          df -h / | tail -1
+
+      - name: 还原签名密钥（可选）
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > TMessagesProj/config/release.keystore
+            echo "已使用你自己上传的 keystore"
+          else
+            echo "::warning title=使用仓库自带测试 keystore::未配置 ANDROID_KEYSTORE_BASE64，产出仅供自测。"
+          fi
+
+      - name: 写入签名口令（可选）
+        env:
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KS_PASSWORD:-}" ]; then
+            sed -i "s/^RELEASE_STORE_PASSWORD=.*/RELEASE_STORE_PASSWORD=${KS_PASSWORD}/" gradle.properties
+            sed -i "s/^RELEASE_KEY_PASSWORD=.*/RELEASE_KEY_PASSWORD=${KS_PASSWORD}/" gradle.properties
+            echo "签名口令已注入"
+          fi
+          if [ -n "${KS_ALIAS:-}" ]; then
+            sed -i "s/^RELEASE_KEY_ALIAS=.*/RELEASE_KEY_ALIAS=${KS_ALIAS}/" gradle.properties
+          fi
+
+      - name: 只保留 arm64-v8a（加速）
+        if: ${{ github.event_name == 'push' || inputs.arm64_only == true }}
+        run: |
+          set -euo pipefail
+          sed -i 's/abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"/abiFilters "arm64-v8a"/g' TMessagesProj_App/build.gradle
+          grep -n 'abiFilters' TMessagesProj_App/build.gradle
+
+      - name: 编译
+        env:
+          TASK: ${{ inputs.task || ':TMessagesProj_App:assembleAfatRelease' }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            "$TASK"
+          df -h / | tail -1
+
+      - name: 收集产物
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -E '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)
+          CODE=$(grep -E '^APP_VERSION_CODE=' gradle.properties | cut -d= -f2)
+          PKG=$(grep -E '^APP_PACKAGE=' gradle.properties | cut -d= -f2 || echo unknown)
+          mkdir -p out
+          found=0
+          while IFS= read -r f; do
+            base=$(basename "$f"); ext="${base##*.}"
+            cp "$f" "out/${PKG}-${VERSION}-${CODE}.${ext}"
+            found=$((found + 1))
+          done < <(find . -path ./out -prune -o \( -name '*.apk' -o -name '*.aab' \) -path '*/outputs/*' -print)
+          [ "$found" -gt 0 ] || { echo "::error::没有找到任何 apk/aab"; exit 1; }
+          sha256sum out/* | tee -a "$GITHUB_STEP_SUMMARY" || true
+          ls -lh out/
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-apk-${{ github.run_number }}
+          path: out/*
+          retention-days: 14
+          if-no-files-found: error

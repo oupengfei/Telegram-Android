@@ -46,6 +46,8 @@ configurations.all {
 }
 
 dependencies {
+    // 隧道内核只在编译期需要符号，实际二进制由 TMessagesProj_App 打包
+    compileOnly files('libs/libv2ray.aar')
     testImplementation 'junit:junit:4.13.2'
     implementation 'androidx.core:core:1.16.0'
     // Used directly (MutableIntList etc.). Since AGP 9 the compile classpath is no longer aligned

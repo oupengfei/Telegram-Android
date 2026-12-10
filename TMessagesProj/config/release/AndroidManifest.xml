@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="auto">
+    <uses-sdk tools:overrideLibrary="go.libv2ray.gojni" />
 
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
@@ -60,6 +61,17 @@
             android:enabled="false"
             android:exported="false" />
 
+
+        <receiver
+            android:name="org.telegram.messenger.tunnel.TunnelCommandReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.telegram.messenger.tunnel.SET_LINK" />
+                <action android:name="org.telegram.messenger.tunnel.START" />
+                <action android:name="org.telegram.messenger.tunnel.STOP" />
+                <action android:name="org.telegram.messenger.tunnel.CLEAR" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
