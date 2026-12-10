@@ -41,8 +41,9 @@ public class BuildVars {
     public static boolean IS_BILLING_UNAVAILABLE = false;
 
     // works only on official app ids, disable on your forks
-    public static boolean SUPPORTS_PASSKEYS = true;
-    public static boolean SUPPORTS_FPNV = true;
+    // OPF gram: 自建客户端用的是自己的 api_id，官方专属特性必须关掉，否则登录/握手会异常
+    public static boolean SUPPORTS_PASSKEYS = false;
+    public static boolean SUPPORTS_FPNV = false;
 
     static {
         if (ApplicationLoader.applicationContext != null) {

@@ -139,6 +139,25 @@ jobs:
           sed -i 's/abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"/abiFilters "arm64-v8a"/g' TMessagesProj_App/build.gradle
           grep -n 'abiFilters' TMessagesProj_App/build.gradle
 
+      - name: 注入 Telegram API 凭据
+        # api_id / api_hash 只存在于 GitHub Actions Secrets，永远不进仓库
+        env:
+          TG_APP_ID: ${{ secrets.TG_APP_ID }}
+          TG_APP_HASH: ${{ secrets.TG_APP_HASH }}
+        run: |
+          set -euo pipefail
+          BV=TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          if [ -z "${TG_APP_ID:-}" ] || [ -z "${TG_APP_HASH:-}" ]; then
+            echo "::warning title=未配置 api_id/api_hash::将沿用仓库里的 APP_ID=4（官方测试值）。这样的包能编译，但登录会被 Telegram 侧限制。"
+            exit 0
+          fi
+          sed -i -E "s/(public static int APP_ID = )[0-9]+;/\1${TG_APP_ID};/" "$BV"
+          sed -i -E "s/(public static String APP_HASH = \")[^\"]*(\";)/\1${TG_APP_HASH}\2/" "$BV"
+          # 只校验替换成功，不打印凭据本身
+          grep -qE "public static int APP_ID = ${TG_APP_ID};" "$BV" || { echo "::error::APP_ID 注入失败"; exit 1; }
+          grep -qE "APP_HASH = .${TG_APP_HASH}." "$BV" || { echo "::error::APP_HASH 注入失败"; exit 1; }
+          echo "api_id / api_hash 已注入（未回显）"
+
       - name: 编译
         env:
           TASK: ${{ inputs.task || ':TMessagesProj_App:assembleAfatRelease' }}
