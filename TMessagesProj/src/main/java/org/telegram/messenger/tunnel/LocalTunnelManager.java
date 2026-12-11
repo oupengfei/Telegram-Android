@@ -11,6 +11,7 @@ import org.telegram.utils.proxy.ProxySettings;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 本地隧道生命周期：起内核 → 把 tgnet 接到 127.0.0.1 → 守护 → 可回退。
@@ -36,14 +37,20 @@ public final class LocalTunnelManager {
 
     private static volatile int state = STATE_STOPPED;
     private static volatile int localPort;
-    private static volatile Listener listener;
+    private static final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private static volatile String lastError;
 
     private LocalTunnelManager() {
     }
 
-    public static void setListener(Listener l) {
-        listener = l;
+    public static void addListener(Listener l) {
+        if (l != null && !listeners.contains(l)) {
+            listeners.add(l);
+        }
+    }
+
+    public static void removeListener(Listener l) {
+        listeners.remove(l);
     }
 
     public static int getState() {
@@ -168,11 +175,19 @@ public final class LocalTunnelManager {
         }
     }
 
-    private static void setState(int newState, String message) {
+    private static void setState(final int newState, final String message) {
         state = newState;
-        Listener l = listener;
-        if (l != null) {
-            AndroidUtilities.runOnUIThread(() -> l.onStateChanged(newState, message));
+        if (listeners.isEmpty()) {
+            return;
         }
+        AndroidUtilities.runOnUIThread(() -> {
+            for (Listener l : listeners) {
+                try {
+                    l.onStateChanged(newState, message);
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                }
+            }
+        });
     }
 }

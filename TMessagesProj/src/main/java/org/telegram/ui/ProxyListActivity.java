@@ -96,7 +96,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private int rowCount;
     @Keep
     private int useProxyRow;
-    private int vlessRow;
+    private int vlessRow = -1;
     private int useProxyShadowRow;
     private int connectionsHeaderRow;
     private int proxyStartRow;
@@ -112,6 +112,13 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private ItemTouchHelper itemTouchHelper;
     private ActionBarMenuItem shareMenuItem;
     private ActionBarMenuItem deleteMenuItem;
+
+    /** 隧道状态变化时刷新 VLESS 那一行，否则用户要退出界面再进来才看到新状态 */
+    private final LocalTunnelManager.Listener tunnelStateListener = (state, message) -> {
+        if (listAdapter != null && vlessRow >= 0) {
+            listAdapter.notifyItemChanged(vlessRow);
+        }
+    };
 
     private List<SharedConfig.ProxyInfo> selectedItems = new ArrayList<>();
     private List<SharedConfig.ProxyInfo> proxyList = new ArrayList<>();
@@ -375,6 +382,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
 
     @Override
     public void onFragmentDestroy() {
+        LocalTunnelManager.removeListener(tunnelStateListener);
         super.onFragmentDestroy();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.proxyChangedByRotation);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.proxySettingsChanged);
@@ -418,6 +426,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
         listView.setAdapter(listAdapter);
+        LocalTunnelManager.addListener(tunnelStateListener);
         listView.setOnItemClickListener((view, position) -> {
             if (position == vlessRow) {
                 VlessProxyUi.show(this);
@@ -437,6 +446,11 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     }
                 }
                 useProxySettings = !useProxySettings;
+                if (useProxySettings && LocalTunnelManager.isRunning()) {
+                    // 官方代理和隧道只能留一个，否则流量会套两层
+                    LocalTunnelManager.stop();
+                    VlessPreferences.setActive(null);
+                }
                 updateRows(true);
 
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();

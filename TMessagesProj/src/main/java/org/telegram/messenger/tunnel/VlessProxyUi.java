@@ -46,6 +46,9 @@ public final class VlessProxyUi {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
 
+        // 行点击时要用它关掉对话框，必须声明在列表构建之前
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+
         if (links.isEmpty()) {
             TextView empty = new TextView(activity);
             empty.setText("还没有节点。\n点下面「导入链接」，粘贴一条或多条 vless:// 链接，每行一条。");
@@ -55,7 +58,7 @@ public final class VlessProxyUi {
             box.addView(empty);
         } else {
             for (String link : links) {
-                box.addView(buildNodeRow(activity, link, link.equals(active) && running));
+                box.addView(buildNodeRow(activity, link, link.equals(active) && running, dialogRef));
             }
         }
 
@@ -71,10 +74,11 @@ public final class VlessProxyUi {
                         disconnect();
                     }
                 });
-        builder.show();
+        dialogRef[0] = builder.show();
     }
 
-    private static View buildNodeRow(final Activity activity, final String link, boolean isActive) {
+    private static View buildNodeRow(final Activity activity, final String link, boolean isActive,
+                                     final AlertDialog[] dialogRef) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(10));
@@ -114,6 +118,9 @@ public final class VlessProxyUi {
                 toast("链接无法解析，删掉重新导入吧");
                 return;
             }
+            if (dialogRef[0] != null) {
+                dialogRef[0].dismiss();
+            }
             connect(config, link);
         });
         row.setOnLongClickListener(v -> {
@@ -147,6 +154,9 @@ public final class VlessProxyUi {
                     List<String> updated = VlessStore.add(VlessStore.join(VlessPreferences.getLinks()), text);
                     VlessPreferences.setLinks(updated);
                     toast("已导入 " + parsed.size() + " 个节点");
+                    if (fragment.getParentActivity() != null) {
+                        show(fragment);
+                    }
                 })
                 .setNegativeButton("取消", null)
                 .show();
