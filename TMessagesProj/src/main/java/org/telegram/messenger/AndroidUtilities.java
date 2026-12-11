@@ -3968,9 +3968,15 @@ public class AndroidUtilities {
     }
 
     public static boolean isSimAvailable() {
-        TelephonyManager tm = (TelephonyManager) ApplicationLoader.applicationContext.getSystemService(Context.TELEPHONY_SERVICE);
-        int state = tm.getSimState();
-        return state != TelephonyManager.SIM_STATE_ABSENT && state != TelephonyManager.SIM_STATE_UNKNOWN && tm.getPhoneType() != TelephonyManager.PHONE_TYPE_NONE && !isAirplaneModeOn();
+        // OPF gram：清单里已移除 READ_PHONE_STATE，某些系统上 getSimState() 会抛 SecurityException。
+        // 这里当作"无 SIM"处理即可：只影响登录页手机号预填，不影响登录流程本身。
+        try {
+            TelephonyManager tm = (TelephonyManager) ApplicationLoader.applicationContext.getSystemService(Context.TELEPHONY_SERVICE);
+            int state = tm.getSimState();
+            return state != TelephonyManager.SIM_STATE_ABSENT && state != TelephonyManager.SIM_STATE_UNKNOWN && tm.getPhoneType() != TelephonyManager.PHONE_TYPE_NONE && !isAirplaneModeOn();
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public static boolean isAirplaneModeOn() {
