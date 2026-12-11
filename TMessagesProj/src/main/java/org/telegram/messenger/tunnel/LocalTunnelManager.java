@@ -2,6 +2,8 @@ package org.telegram.messenger.tunnel;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.utils.proxy.ProxySettings;
@@ -35,6 +37,7 @@ public final class LocalTunnelManager {
     private static volatile int state = STATE_STOPPED;
     private static volatile int localPort;
     private static volatile Listener listener;
+    private static volatile String lastError;
 
     private LocalTunnelManager() {
     }
@@ -68,20 +71,24 @@ public final class LocalTunnelManager {
             port = pickFreeLoopbackPort();
             String json = KernelConfigBuilder.build(config, port);
             if (!TunnelCore.start(envPath, json)) {
-                setState(STATE_ERROR, "内核启动失败");
+                lastError = "内核启动失败";
+                setState(STATE_ERROR, lastError);
                 return false;
             }
             localPort = port;
             attachToTelegram(port);
+            lastError = null;
             setState(STATE_RUNNING, null);
             return true;
         } catch (VlessParseException e) {
             FileLog.e(e);
-            setState(STATE_ERROR, e.getMessage());
+            lastError = e.getMessage();
+            setState(STATE_ERROR, lastError);
             return false;
         } catch (IOException e) {
             FileLog.e(e);
-            setState(STATE_ERROR, "找不到可用的本地端口");
+            lastError = "找不到可用的本地端口";
+            setState(STATE_ERROR, lastError);
             return false;
         }
     }
@@ -130,8 +137,28 @@ public final class LocalTunnelManager {
         // 要不要同步，取决于后续任务 4 的互斥策略，先不擅自改。
     }
 
+    /**
+     * 退出隧道时还原用户原来的代理状态。
+     *
+     * 直接 setProxySettings(false) 会顺手把用户自己配的官方代理也关掉 ——
+     * 用户会觉得"我一关隧道，代理设置怎么没了"。
+     */
     private static void detachFromTelegram() {
-        ConnectionsManager.setProxySettings(false, null);
+        try {
+            boolean proxyEnabled = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false);
+            if (proxyEnabled && SharedConfig.currentProxy != null) {
+                ConnectionsManager.setProxySettings(true, SharedConfig.currentProxy.settings);
+            } else {
+                ConnectionsManager.setProxySettings(false, null);
+            }
+        } catch (Throwable t) {
+            FileLog.e(t);
+        }
+    }
+
+    /** 最近一次失败的可读原因，供 UI 展示。 */
+    public static String getLastError() {
+        return lastError;
     }
 
     /** 先 bind 0 让系统挑一个空闲端口，再释放给内核用。 */
