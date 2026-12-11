@@ -1,6 +1,7 @@
 package org.telegram.messenger.tunnel;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SharedConfig;
@@ -39,6 +40,10 @@ public final class LocalTunnelManager {
     private static volatile int localPort;
     private static final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private static volatile String lastError;
+    private static volatile VlessConfig lastConfig;
+    private static volatile String lastEnvPath;
+    /** 起隧道前用户自己的代理开关状态，退出时还原 */
+    private static volatile boolean savedProxyEnabled;
 
     private LocalTunnelManager() {
     }
@@ -83,7 +88,10 @@ public final class LocalTunnelManager {
                 return false;
             }
             localPort = port;
+            lastConfig = config;
+            lastEnvPath = envPath;
             attachToTelegram(port);
+            NetworkWatcher.start(ApplicationLoader.applicationContext);
             lastError = null;
             setState(STATE_RUNNING, null);
             return true;
@@ -101,6 +109,7 @@ public final class LocalTunnelManager {
     }
 
     public static synchronized void stop() {
+        NetworkWatcher.stop(ApplicationLoader.applicationContext);
         TunnelCore.stop();
         localPort = 0;
         detachFromTelegram();
@@ -139,6 +148,16 @@ public final class LocalTunnelManager {
                 .setAddress("127.0.0.1")
                 .setPort(port)
                 .build();
+        // 互斥：隧道接管期间把官方代理开关置为关闭，
+        // 否则 Telegram 启动时（ConnectionsManager.init）会用官方代理覆盖我们。
+        try {
+            savedProxyEnabled = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false);
+            if (savedProxyEnabled) {
+                MessagesController.getGlobalMainSettings().edit().putBoolean("proxy_enabled", false).apply();
+            }
+        } catch (Throwable t) {
+            FileLog.e(t);
+        }
         ConnectionsManager.setProxySettings(true, settings);
         // 注意：这里只切了 tgnet。UI 上的"当前代理"（SharedConfig.currentProxy）
         // 要不要同步，取决于后续任务 4 的互斥策略，先不擅自改。
@@ -152,6 +171,9 @@ public final class LocalTunnelManager {
      */
     private static void detachFromTelegram() {
         try {
+            if (savedProxyEnabled) {
+                MessagesController.getGlobalMainSettings().edit().putBoolean("proxy_enabled", true).apply();
+            }
             boolean proxyEnabled = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false);
             if (proxyEnabled && SharedConfig.currentProxy != null) {
                 ConnectionsManager.setProxySettings(true, SharedConfig.currentProxy.settings);
@@ -161,6 +183,23 @@ public final class LocalTunnelManager {
         } catch (Throwable t) {
             FileLog.e(t);
         }
+    }
+
+    /**
+     * 重建隧道：切网后旧 socket 已成死连接，必须换新端口重新拉起内核。
+     * 对上层完全透明，UI 状态不闪断。
+     */
+    public static synchronized void restart() {
+        VlessConfig config = lastConfig;
+        String envPath = lastEnvPath;
+        if (config == null || envPath == null) {
+            return;
+        }
+        FileLog.d("tunnel: restarting kernel");
+        NetworkWatcher.stop(ApplicationLoader.applicationContext);
+        TunnelCore.stop();
+        localPort = 0;
+        start(config, envPath);
     }
 
     /** 最近一次失败的可读原因，供 UI 展示。 */

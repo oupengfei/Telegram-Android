@@ -2757,7 +2757,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }
                     if (Build.VERSION.SDK_INT >= 23 && plainTextEnabled) {
                         if (getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                            AndroidUtilities.findActivity(getContext()).requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, BasePermissionsActivity.REQUEST_CODE_ATTACH_CONTACT);
+                            // OPF gram：本版本不申请通讯录权限，直接提示，不弹系统授权框
+                            BulletinFactory.of(sizeNotifierFrameLayout, resourcesProvider)
+                                    .createErrorBulletin("本版本已禁用通讯录", resourcesProvider).show();
                             return;
                         }
                     }
