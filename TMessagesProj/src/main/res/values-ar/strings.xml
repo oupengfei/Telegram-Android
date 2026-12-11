@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">OPF gram</string>
-    <string name="AppNameBeta">OPF gram Beta</string>
+    <string name="AppName">opfgram</string>
+    <string name="AppNameBeta">opfgram beta</string>
     <string name="LanguageName">العربية</string>
     <string name="English">الإنجليزية</string>
     <string name="LanguageNameInEnglish">Arabic</string>

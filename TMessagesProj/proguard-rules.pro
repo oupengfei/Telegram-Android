@@ -97,3 +97,11 @@
 # Use -keep to explicitly keep any other classes shrinking would remove
 #-dontoptimize
 #-dontobfuscate
+
+# ---- 隧道内核（AndroidLibXrayLite / gomobile 生成）----
+# gomobile 的 Java 层由 Go 侧通过类名与方法名反射调用，
+# 一旦被 R8 重命名或裁掉，就是运行期 UnsatisfiedLinkError / ClassNotFoundException。
+-keep class libv2ray.** { *; }
+-keep class go.** { *; }
+-dontwarn libv2ray.**
+-dontwarn go.**
