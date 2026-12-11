@@ -15,6 +15,8 @@ public final class VlessPreferences {
 
     private static final String KEY_LINKS = "vless_links";
     private static final String KEY_ACTIVE = "vless_active";
+    /** 被官方代理临时顶掉的节点：保留 active，等代理关掉后自动恢复 */
+    private static final String KEY_SUSPENDED = "vless_suspended";
 
     private VlessPreferences() {
     }
@@ -40,6 +42,17 @@ public final class VlessPreferences {
         MessagesController.getGlobalMainSettings()
                 .edit()
                 .putString(KEY_ACTIVE, link == null ? "" : link)
+                .apply();
+    }
+
+    public static boolean isSuspended() {
+        return MessagesController.getGlobalMainSettings().getBoolean(KEY_SUSPENDED, false);
+    }
+
+    public static void setSuspended(boolean suspended) {
+        MessagesController.getGlobalMainSettings()
+                .edit()
+                .putBoolean(KEY_SUSPENDED, suspended)
                 .apply();
     }
 

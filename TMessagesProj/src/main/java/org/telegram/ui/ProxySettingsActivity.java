@@ -55,6 +55,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.tunnel.LocalTunnelManager;
 import org.telegram.utils.proxy.WebProxyTransport;
 import org.telegram.utils.proxy.ProxySettings;
 import org.telegram.tgnet.ConnectionsManager;
@@ -245,6 +246,10 @@ public class ProxySettingsActivity extends BaseFragment {
                     }
                     if (addingNewProxy || SharedConfig.currentProxy == currentProxyInfo) {
                         currentProxyInfo.settings.toSharedPreferences(editor);
+                        // 启用官方代理时挂起隧道（保留节点，关掉代理后自动恢复）
+                        if (enabled && LocalTunnelManager.isRunning()) {
+                            LocalTunnelManager.suspendForProxy();
+                        }
                         ConnectionsManager.setProxySettings(enabled, currentProxyInfo.settings);
                     }
                     editor.commit();

@@ -194,6 +194,7 @@ public final class VlessProxyUi {
     private static void disconnect() {
         LocalTunnelManager.stop();
         VlessPreferences.setActive(null);
+        VlessPreferences.setSuspended(false);
         toast("隧道已断开");
     }
 

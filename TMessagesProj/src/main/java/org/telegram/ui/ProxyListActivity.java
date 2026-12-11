@@ -50,6 +50,7 @@ import org.telegram.messenger.ProxyRotationController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.tunnel.LocalTunnelManager;
+import org.telegram.messenger.tunnel.TunnelBootstrap;
 import org.telegram.messenger.tunnel.VlessPreferences;
 import org.telegram.messenger.tunnel.VlessProxyUi;
 import org.telegram.utils.proxy.ProxySettings;
@@ -447,9 +448,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 }
                 useProxySettings = !useProxySettings;
                 if (useProxySettings && LocalTunnelManager.isRunning()) {
-                    // 官方代理和隧道只能留一个，否则流量会套两层
-                    LocalTunnelManager.stop();
-                    VlessPreferences.setActive(null);
+                    // 官方代理和隧道只能留一个：挂起隧道但保留节点，关掉代理后自动恢复
+                    LocalTunnelManager.suspendForProxy();
                 }
                 updateRows(true);
 
@@ -473,6 +473,10 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                         TextDetailProxyCell cell = (TextDetailProxyCell) holder.itemView;
                         cell.updateStatus();
                     }
+                }
+                if (!useProxySettings) {
+                    // 代理关了：恢复之前被顶掉的隧道
+                    TunnelBootstrap.resumeIfSuspended();
                 }
             } else if (position == rotationRow) {
                 SharedConfig.proxyRotationEnabled = !SharedConfig.proxyRotationEnabled;

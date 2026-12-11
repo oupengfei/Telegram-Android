@@ -186,6 +186,15 @@ public final class LocalTunnelManager {
     }
 
     /**
+     * 被官方代理顶掉时调用：停掉内核但**保留选中的节点**，
+     * 等官方代理关掉后再自动恢复（见 TunnelBootstrap.resumeIfSuspended）。
+     */
+    public static synchronized void suspendForProxy() {
+        VlessPreferences.setSuspended(true);
+        stop();
+    }
+
+    /**
      * 重建隧道：切网后旧 socket 已成死连接，必须换新端口重新拉起内核。
      * 对上层完全透明，UI 状态不闪断。
      */

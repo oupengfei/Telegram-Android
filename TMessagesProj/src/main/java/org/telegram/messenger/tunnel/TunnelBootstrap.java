@@ -70,7 +70,7 @@ public final class TunnelBootstrap {
     private static final int MAX_RETRIES = 2;
 
     public static void startAsync() {
-        if (!isEnabled() || LocalTunnelManager.isRunning() || starting) {
+        if (!isEnabled() || LocalTunnelManager.isRunning() || starting || VlessPreferences.isSuspended()) {
             return;
         }
         starting = true;
@@ -102,6 +102,15 @@ public final class TunnelBootstrap {
             }
             starting = false;
         }, "tunnel-autostart").start();
+    }
+
+    /** 官方代理关掉后调用：如果之前是被顶掉的，重新连上 */
+    public static void resumeIfSuspended() {
+        if (!VlessPreferences.isSuspended()) {
+            return;
+        }
+        VlessPreferences.setSuspended(false);
+        startAsync();
     }
 
     public static void stop() {
