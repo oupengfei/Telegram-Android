@@ -52,7 +52,8 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.tunnel.LocalTunnelManager;
 import org.telegram.messenger.tunnel.TunnelBootstrap;
 import org.telegram.messenger.tunnel.VlessPreferences;
-import org.telegram.messenger.tunnel.VlessProxyFragment;
+import org.telegram.messenger.tunnel.VlessProxyUi;
+import org.telegram.messenger.tunnel.VlessQrHelper;
 import org.telegram.utils.proxy.ProxySettings;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -98,6 +99,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     @Keep
     private int useProxyRow;
     private int vlessRow = -1;
+    private int subRow = -1;
     private int useProxyShadowRow;
     private int connectionsHeaderRow;
     private int proxyStartRow;
@@ -384,6 +386,15 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     }
 
     @Override
+    @Override
+    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
+        // 扫码需要相机权限，请求是在 VlessProxyUi 里发起的，这里把结果转回去
+        if (VlessQrHelper.onPermissionResult(requestCode, grantResults)) {
+            return;
+        }
+        super.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
+    }
+
     public void onFragmentDestroy() {
         LocalTunnelManager.removeListener(tunnelStateListener);
         super.onFragmentDestroy();
@@ -432,7 +443,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         LocalTunnelManager.addListener(tunnelStateListener);
         listView.setOnItemClickListener((view, position) -> {
             if (position == vlessRow) {
-                presentFragment(new VlessProxyFragment());
+                VlessProxyUi.show(this);
+            } else if (position == subRow) {
+                VlessProxyUi.showSubscription(this);
             } else if (position == useProxyRow) {
                 if (SharedConfig.currentProxy == null) {
                     if (!proxyList.isEmpty()) {
@@ -639,6 +652,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         rowCount = 0;
         useProxyRow = rowCount++;
         vlessRow = rowCount++;
+        subRow = rowCount++;
         if (useProxySettings && SharedConfig.currentProxy != null && SharedConfig.proxyList.size() > 1 && IS_PROXY_ROTATION_AVAILABLE) {
             rotationRow = rowCount++;
             if (SharedConfig.proxyRotationEnabled) {
@@ -894,6 +908,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                             value = VlessPreferences.getLinks().isEmpty() ? "未设置" : "已断开";
                         }
                         textCell.setTextAndValue("VLESS 节点", value, true);
+                    } else if (position == subRow) {
+                        int subCount = VlessPreferences.getSubLinks().size();
+                        textCell.setTextAndValue("订阅", subCount > 0 ? subCount + " 个节点" : "未设置", true);
                     } else if (position == proxyAddRow) {
                         textCell.setText(getString(R.string.AddProxy), deleteAllRow != -1);
                     } else if (position == deleteAllRow) {
@@ -993,7 +1010,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == useProxyRow || position == vlessRow || position == rotationRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
+            return position == useProxyRow || position == vlessRow || position == subRow || position == rotationRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
         }
 
         @Override
@@ -1045,6 +1062,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 return -4;
             } else if (position == vlessRow) {
                 return -5;
+            } else if (position == subRow) {
+                return -12;
             } else if (position == connectionsHeaderRow) {
                 return -6;
             } else if (position == deleteAllRow) {
@@ -1066,7 +1085,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         public int getItemViewType(int position) {
             if (position == useProxyShadowRow || position == proxyShadowRow) {
                 return VIEW_TYPE_SHADOW;
-            } else if (position == proxyAddRow || position == deleteAllRow || position == vlessRow) {
+            } else if (position == proxyAddRow || position == deleteAllRow || position == vlessRow || position == subRow) {
                 return VIEW_TYPE_TEXT_SETTING;
             } else if (position == useProxyRow || position == rotationRow) {
                 return VIEW_TYPE_TEXT_CHECK;
