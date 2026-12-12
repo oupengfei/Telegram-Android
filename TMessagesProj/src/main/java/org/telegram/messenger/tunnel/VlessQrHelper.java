@@ -4,7 +4,7 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Build;
 
-import org.telegram.ui.ActionBar.ActionIntroActivity;
+import org.telegram.ui.ActionIntroActivity;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.CameraScanActivity;
 
