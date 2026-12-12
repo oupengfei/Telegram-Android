@@ -386,7 +386,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     }
 
     @Override
-    @Override
     public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
         // 扫码需要相机权限，请求是在 VlessProxyUi 里发起的，这里把结果转回去
         if (VlessQrHelper.onPermissionResult(requestCode, grantResults)) {
@@ -395,6 +394,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         super.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
     }
 
+    @Override
     public void onFragmentDestroy() {
         LocalTunnelManager.removeListener(tunnelStateListener);
         super.onFragmentDestroy();
