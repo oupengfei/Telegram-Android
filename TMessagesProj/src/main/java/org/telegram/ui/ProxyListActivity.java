@@ -52,7 +52,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.tunnel.LocalTunnelManager;
 import org.telegram.messenger.tunnel.TunnelBootstrap;
 import org.telegram.messenger.tunnel.VlessPreferences;
-import org.telegram.messenger.tunnel.VlessProxyUi;
+import org.telegram.messenger.tunnel.VlessProxyFragment;
 import org.telegram.utils.proxy.ProxySettings;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -432,7 +432,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         LocalTunnelManager.addListener(tunnelStateListener);
         listView.setOnItemClickListener((view, position) -> {
             if (position == vlessRow) {
-                VlessProxyUi.show(this);
+                presentFragment(new VlessProxyFragment());
             } else if (position == useProxyRow) {
                 if (SharedConfig.currentProxy == null) {
                     if (!proxyList.isEmpty()) {
