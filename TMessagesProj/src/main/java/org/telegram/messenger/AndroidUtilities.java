@@ -3967,6 +3967,23 @@ public class AndroidUtilities {
         return km.isKeyguardSecure();
     }
 
+    /**
+     * 是否已有"读取共享存储/相册"的运行时权限。
+     * 启动阶段不该为了建目录去申请它——没权限时直接跳过，等用户真正需要（保存/选图）再申请。
+     */
+    public static boolean hasStoragePermission() {
+        Context context = ApplicationLoader.applicationContext;
+        if (context == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            return context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED;
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            return context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
     public static boolean isSimAvailable() {
         // OPF gram：清单里已移除 READ_PHONE_STATE，某些系统上 getSimState() 会抛 SecurityException。
         // 这里当作"无 SIM"处理即可：只影响登录页手机号预填，不影响登录流程本身。

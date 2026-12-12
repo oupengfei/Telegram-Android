@@ -2513,7 +2513,9 @@ public class ImageLoader {
                 if (Build.VERSION.SDK_INT >= 30) {
                     File newPath;
                     try {
-                        if (ApplicationLoader.applicationContext.getExternalMediaDirs().length > 0) {
+                        // 没权限时不预先建公共目录，避免启动阶段触发存储授权
+                        if (ApplicationLoader.applicationContext.getExternalMediaDirs().length > 0
+                                && AndroidUtilities.hasStoragePermission()) {
                             publicMediaDir = getPublicStorageDir();
                             publicMediaDir = new File(publicMediaDir, "Telegram");
                             publicMediaDir.mkdirs();

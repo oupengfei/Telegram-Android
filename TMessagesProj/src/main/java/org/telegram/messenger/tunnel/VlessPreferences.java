@@ -20,8 +20,6 @@ public final class VlessPreferences {
     private static final String KEY_SUB_URL = "vless_sub_url";
     /** 自定义节点名：每行 link<TAB>name */
     private static final String KEY_ALIASES = "vless_aliases";
-    /** 被用户从订阅里删除的节点（墓碑），下次更新时过滤掉，避免又冒出来 */
-    private static final String KEY_SUB_DELETED = "vless_sub_deleted";
     private static final String KEY_ACTIVE = "vless_active";
     /** 被官方代理临时顶掉的节点：保留 active，等代理关掉后自动恢复 */
     private static final String KEY_SUSPENDED = "vless_suspended";
@@ -117,45 +115,6 @@ public final class VlessPreferences {
             return VlessUriParser.parse(link).getName();
         } catch (Throwable ignore) {
             return VlessUiUtils.maskUrl(link);
-        }
-    }
-
-    // ---------------- 订阅节点删除墓碑 ----------------
-
-    public static List<String> getDeletedSubLinks() {
-        return VlessStore.parse(
-                MessagesController.getGlobalMainSettings().getString(KEY_SUB_DELETED, ""));
-    }
-
-    public static void setDeletedSubLinks(List<String> links) {
-        MessagesController.getGlobalMainSettings()
-                .edit()
-                .putString(KEY_SUB_DELETED, VlessStore.join(links))
-                .apply();
-    }
-
-    public static void markSubLinkDeleted(String link) {
-        if (link == null) {
-            return;
-        }
-        List<String> deleted = getDeletedSubLinks();
-        if (!VlessStore.contains(deleted, link)) {
-            deleted.add(link.trim());
-            setDeletedSubLinks(deleted);
-        }
-    }
-
-    /** 更新订阅后清掉已经不在订阅里的墓碑，避免无限增长。 */
-    public static void pruneDeletedSubLinks(List<String> currentSubLinks) {
-        List<String> deleted = getDeletedSubLinks();
-        java.util.List<String> kept = new java.util.ArrayList<>();
-        for (String d : deleted) {
-            if (VlessStore.contains(currentSubLinks, d)) {
-                kept.add(d);
-            }
-        }
-        if (kept.size() != deleted.size()) {
-            setDeletedSubLinks(kept);
         }
     }
 

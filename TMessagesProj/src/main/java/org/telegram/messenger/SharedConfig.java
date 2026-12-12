@@ -1537,6 +1537,11 @@ public class SharedConfig {
     }
 
     public static void checkSaveToGalleryFiles() {
+        // 没有存储/相册权限就不要去碰共享存储：启动阶段写 /sdcard 在部分 ROM 上
+        // 会直接弹"允许访问相册/存储"。等用户真正保存时再申请、再建目录。
+        if (!AndroidUtilities.hasStoragePermission()) {
+            return;
+        }
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 File telegramPath = new File(Environment.getExternalStorageDirectory(), "Telegram");

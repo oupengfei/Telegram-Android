@@ -24,6 +24,7 @@ import android.app.Dialog;
 import android.app.PictureInPictureParams;
 import android.app.PictureInPictureUiState;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.util.Log;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
@@ -6877,6 +6878,21 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        // 存储/相册权限刚被授予：补跑一次启动阶段被跳过的公共目录与 .nomedia 处理。
+        // 否则保存到相册的图片可能因为遗留 .nomedia 而不在图库中显示。
+        if (permissions != null && grantResults != null) {
+            for (int i = 0; i < permissions.length && i < grantResults.length; i++) {
+                String p = permissions[i];
+                boolean isStorage = Manifest.permission.READ_EXTERNAL_STORAGE.equals(p)
+                        || Manifest.permission.WRITE_EXTERNAL_STORAGE.equals(p)
+                        || "android.permission.READ_MEDIA_IMAGES".equals(p)
+                        || "android.permission.READ_MEDIA_VIDEO".equals(p);
+                if (isStorage && grantResults[i] == PackageManager.PERMISSION_GRANTED) {
+                    SharedConfig.checkSaveToGalleryFiles();
+                    break;
+                }
+            }
+        }
         if (!checkPermissionsResult(requestCode, permissions, grantResults)) return;
         if (ApplicationLoader.applicationLoaderInstance != null && ApplicationLoader.applicationLoaderInstance.checkRequestPermissionResult(requestCode, permissions, grantResults)) return;
 

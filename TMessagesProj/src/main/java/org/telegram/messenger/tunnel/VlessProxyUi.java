@@ -335,17 +335,8 @@ public final class VlessProxyUi {
                     return;
                 }
 
-                // 先按本次抓取结果清理失效墓碑，再过滤用户删过的节点
-                VlessPreferences.pruneDeletedSubLinks(r.links);
-                List<String> deleted = VlessPreferences.getDeletedSubLinks();
-                List<String> filtered = new java.util.ArrayList<>();
-                for (String l : r.links) {
-                    if (!VlessStore.contains(deleted, l)) {
-                        filtered.add(l);
-                    }
-                }
-                List<String> links = filtered.size() > MAX_LINKS
-                        ? filtered.subList(0, MAX_LINKS) : filtered;
+                List<String> links = r.links.size() > MAX_LINKS
+                        ? r.links.subList(0, MAX_LINKS) : r.links;
                 VlessPreferences.setSubLinks(links);
 
                 String active = VlessPreferences.getActive();
@@ -526,7 +517,7 @@ public final class VlessProxyUi {
         new AlertDialog.Builder(activity)
                 .setTitle("删除节点")
                 .setMessage("确定删除「" + VlessPreferences.getDisplayName(link) + "」？"
-                        + (fromSubscription ? "\n它是订阅节点，下次更新订阅不会再出现。" : ""))
+                        + (fromSubscription ? "\n它是订阅节点，下次更新订阅可能会重新出现。" : ""))
                 .setPositiveButton("删除", (dialog, which) -> {
                     deleteNode(fragment, link, fromSubscription);
                 })
@@ -536,8 +527,7 @@ public final class VlessProxyUi {
 
     private static void deleteNode(final BaseFragment fragment, final String link, final boolean fromSubscription) {
         if (fromSubscription) {
-            // 墓碑：记下来，避免下次更新订阅又把它加回来
-            VlessPreferences.markSubLinkDeleted(link);
+            // 不做墓碑：只从当前列表移除，下次更新订阅若它还在，会重新出现（这是允许的）
             VlessPreferences.setSubLinks(
                     VlessStore.remove(VlessStore.join(VlessPreferences.getSubLinks()), link));
         } else {

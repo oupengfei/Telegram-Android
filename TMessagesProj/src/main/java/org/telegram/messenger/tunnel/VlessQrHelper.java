@@ -129,8 +129,8 @@ public final class VlessQrHelper {
         } catch (Throwable t) {
             FileLog.e(t);
         }
-        // gallery=false：不挂相册按钮，避免申请相册权限
-        CameraScanActivity.showAsSheet(fragment, false, CameraScanActivity.TYPE_QR,
+        // gallery=true：保留相册入口，但权限只在点击该按钮时申请
+        CameraScanActivity.showAsSheet(fragment, true, CameraScanActivity.TYPE_QR,
                 new CameraScanActivity.CameraScanActivityDelegate() {
                     @Override
                     public void didFindQr(String text) {
