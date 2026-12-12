@@ -186,6 +186,18 @@ public final class LocalTunnelManager {
     }
 
     /**
+     * 切换到另一个节点。若正在运行，先停掉旧内核再起新的 ——
+     * start() 里有"已在运行就直接返回"的短路，不能直接拿它做切换，
+     * 否则界面显示新节点、实际流量还走旧节点。
+     */
+    public static synchronized boolean switchTo(VlessConfig config, String envPath) {
+        if (isRunning()) {
+            stop();
+        }
+        return start(config, envPath);
+    }
+
+    /**
      * 被官方代理顶掉时调用：停掉内核但**保留选中的节点**，
      * 等官方代理关掉后再自动恢复（见 TunnelBootstrap.resumeIfSuspended）。
      */
@@ -209,6 +221,15 @@ public final class LocalTunnelManager {
         TunnelCore.stop();
         localPort = 0;
         start(config, envPath);
+    }
+
+    /**
+     * 主动广播一次当前状态。
+     * 用于"偏好已经变了但状态没变"的场景（比如连接失败回滚 active），
+     * 否则界面会停在旧显示上。
+     */
+    public static void notifyState() {
+        setState(state, lastError);
     }
 
     /** 最近一次失败的可读原因，供 UI 展示。 */

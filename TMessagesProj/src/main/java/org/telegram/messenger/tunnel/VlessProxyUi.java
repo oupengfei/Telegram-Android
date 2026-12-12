@@ -164,13 +164,17 @@ public final class VlessProxyUi {
 
     private static void connect(final VlessConfig config, final String link) {
         final Context app = ApplicationLoader.applicationContext;
+        // 先把选中项落盘：start() 内部会同步广播 STATE_RUNNING，
+        // 若此时 active 还没写，界面拿到的是 null，只能显示"已连接"而不是节点名。
+        VlessPreferences.setActive(link);
         toast("正在连接 " + config.getName() + " …");
         new Thread(() -> {
             boolean ok = false;
             String error = null;
             try {
                 String envPath = app.getFilesDir().getAbsolutePath();
-                ok = LocalTunnelManager.start(config, envPath);
+                // 用 switchTo 而不是 start：运行中切换节点时必须真正重启内核
+                ok = LocalTunnelManager.switchTo(config, envPath);
                 if (!ok) {
                     error = LocalTunnelManager.getLastError();
                 }
@@ -182,9 +186,11 @@ public final class VlessProxyUi {
             final String message = error;
             AndroidUtilities.runOnUIThread(() -> {
                 if (success) {
-                    VlessPreferences.setActive(link);
                     toast("已连接：" + config.getName());
                 } else {
+                    // 回滚选中项，否则界面会显示一个其实没连上的节点
+                    VlessPreferences.setActive(null);
+                    LocalTunnelManager.notifyState();
                     toast("连接失败" + (message == null ? "" : "：" + message));
                 }
             });
@@ -192,9 +198,11 @@ public final class VlessProxyUi {
     }
 
     private static void disconnect() {
-        LocalTunnelManager.stop();
+        // 顺序很重要：先清状态再 stop()，否则 STOPPED 通知到达时 active 还在，
+        // 界面会显示成"已连接"。
         VlessPreferences.setActive(null);
         VlessPreferences.setSuspended(false);
+        LocalTunnelManager.stop();
         toast("隧道已断开");
     }
 

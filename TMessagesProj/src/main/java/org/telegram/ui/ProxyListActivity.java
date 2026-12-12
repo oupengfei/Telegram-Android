@@ -116,8 +116,10 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
 
     /** 隧道状态变化时刷新 VLESS 那一行，否则用户要退出界面再进来才看到新状态 */
     private final LocalTunnelManager.Listener tunnelStateListener = (state, message) -> {
-        if (listAdapter != null && vlessRow >= 0) {
-            listAdapter.notifyItemChanged(vlessRow);
+        // 原先用 notifyItemChanged(vlessRow)，实测不触发重绑（要退出界面再进才更新）。
+        // 这里直接走 updateRows(true)，和 onResume 里已经验证有效的路径完全一致。
+        if (listAdapter != null) {
+            updateRows(true);
         }
     };
 
