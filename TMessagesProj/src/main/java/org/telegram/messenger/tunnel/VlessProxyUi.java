@@ -335,8 +335,17 @@ public final class VlessProxyUi {
                     return;
                 }
 
-                List<String> links = r.links.size() > MAX_LINKS
-                        ? r.links.subList(0, MAX_LINKS) : r.links;
+                // 先按本次抓取结果清理失效墓碑，再过滤用户删过的节点
+                VlessPreferences.pruneDeletedSubLinks(r.links);
+                List<String> deleted = VlessPreferences.getDeletedSubLinks();
+                List<String> filtered = new java.util.ArrayList<>();
+                for (String l : r.links) {
+                    if (!VlessStore.contains(deleted, l)) {
+                        filtered.add(l);
+                    }
+                }
+                List<String> links = filtered.size() > MAX_LINKS
+                        ? filtered.subList(0, MAX_LINKS) : filtered;
                 VlessPreferences.setSubLinks(links);
 
                 String active = VlessPreferences.getActive();
@@ -466,27 +475,83 @@ public final class VlessProxyUi {
         VlessUiUtils.toast("隧道已断开");
     }
 
-    private static void confirmDelete(final BaseFragment fragment, final String link, String name) {
+    /** 长按菜单：重命名 / 删除。手动与订阅节点都支持。 */
+    private static void showNodeMenu(final BaseFragment fragment, final String link, final boolean fromSubscription) {
         final Activity activity = fragment.getParentActivity();
         if (activity == null) {
             return;
         }
         new AlertDialog.Builder(activity)
-                .setTitle("删除节点")
-                .setMessage("确定删除「" + name + "」？")
-                .setPositiveButton("删除", (dialog, which) -> {
-                    VlessPreferences.setManualLinks(
-                            VlessStore.remove(VlessStore.join(VlessPreferences.getManualLinks()), link));
-                    if (link.equals(VlessPreferences.getActive())) {
-                        disconnect();
+                .setItems(new CharSequence[]{"重命名", "删除"}, (dialog, which) -> {
+                    if (which == 0) {
+                        showRenameDialog(fragment, link);
+                    } else {
+                        confirmDelete(fragment, link, fromSubscription);
                     }
-                    VlessUiUtils.toast("已删除");
+                })
+                .show();
+    }
+
+    private static void showRenameDialog(final BaseFragment fragment, final String link) {
+        final Activity activity = fragment.getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        final EditText input = new EditText(activity);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setText(VlessPreferences.getDisplayName(link));
+        input.setSelection(input.getText() == null ? 0 : input.getText().length());
+
+        new AlertDialog.Builder(activity)
+                .setTitle("重命名节点")
+                .setMessage("留空则恢复为原始名称。")
+                .setView(input)
+                .setPositiveButton("保存", (dialog, which) -> {
+                    String name = input.getText() == null ? "" : input.getText().toString().trim();
+                    VlessPreferences.setAlias(link, name);
+                    VlessUiUtils.toast(name.isEmpty() ? "已恢复原始名称" : "已重命名为「" + name + "」");
                     if (fragment.getParentActivity() != null) {
                         show(fragment);
                     }
                 })
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    private static void confirmDelete(final BaseFragment fragment, final String link, final boolean fromSubscription) {
+        final Activity activity = fragment.getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle("删除节点")
+                .setMessage("确定删除「" + VlessPreferences.getDisplayName(link) + "」？"
+                        + (fromSubscription ? "\n它是订阅节点，下次更新订阅不会再出现。" : ""))
+                .setPositiveButton("删除", (dialog, which) -> {
+                    deleteNode(fragment, link, fromSubscription);
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private static void deleteNode(final BaseFragment fragment, final String link, final boolean fromSubscription) {
+        if (fromSubscription) {
+            // 墓碑：记下来，避免下次更新订阅又把它加回来
+            VlessPreferences.markSubLinkDeleted(link);
+            VlessPreferences.setSubLinks(
+                    VlessStore.remove(VlessStore.join(VlessPreferences.getSubLinks()), link));
+        } else {
+            VlessPreferences.setManualLinks(
+                    VlessStore.remove(VlessStore.join(VlessPreferences.getManualLinks()), link));
+        }
+        VlessPreferences.setAlias(link, null);
+        if (link.equals(VlessPreferences.getActive())) {
+            disconnect();
+        }
+        VlessUiUtils.toast("已删除");
+        if (fragment.getParentActivity() != null) {
+            show(fragment);
+        }
     }
 
     // ==================================================================
@@ -506,7 +571,7 @@ public final class VlessProxyUi {
         String title;
         String value;
         if (config != null) {
-            title = (isActive ? "● " : "○ ") + (fromSubscription ? "⇣ " : "") + config.getName();
+            title = (isActive ? "● " : "○ ") + (fromSubscription ? "⇣ " : "") + VlessPreferences.getDisplayName(link);
             value = config.describe();
         } else {
             title = "⚠ 无法解析的链接";
@@ -545,11 +610,7 @@ public final class VlessProxyUi {
             connect(fragment, config, link);
         });
         row.setOnLongClickListener(v -> {
-            if (fromSubscription) {
-                VlessUiUtils.toast("订阅节点由订阅维护，请用「更新订阅」或「清除订阅」");
-            } else {
-                confirmDelete(fragment, link, config != null ? config.getName() : link);
-            }
+            showNodeMenu(fragment, link, fromSubscription);
             return true;
         });
         return row;

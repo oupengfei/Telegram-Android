@@ -129,8 +129,8 @@ public final class VlessQrHelper {
         } catch (Throwable t) {
             FileLog.e(t);
         }
-        // gallery=true 会显示「从相册选择」按钮，作为相机不可用时的兜底
-        CameraScanActivity.showAsSheet(fragment, true, CameraScanActivity.TYPE_QR,
+        // gallery=false：不挂相册按钮，避免申请相册权限
+        CameraScanActivity.showAsSheet(fragment, false, CameraScanActivity.TYPE_QR,
                 new CameraScanActivity.CameraScanActivityDelegate() {
                     @Override
                     public void didFindQr(String text) {

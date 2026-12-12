@@ -98,6 +98,47 @@ public final class VlessStore {
         return links != null && link != null && links.contains(link.trim());
     }
 
+    /**
+     * 解析别名表。存储格式：每行 {@code link<TAB>name}。
+     * 链接里不会出现制表符，可以安全用 TAB 分隔。
+     */
+    public static java.util.Map<String, String> parseAliases(String raw) {
+        java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<>();
+        if (raw == null || raw.isEmpty()) {
+            return out;
+        }
+        for (String line : raw.split("\n")) {
+            int tab = line.indexOf('\t');
+            if (tab <= 0) {
+                continue;
+            }
+            String link = line.substring(0, tab).trim();
+            String name = line.substring(tab + 1).trim();
+            if (!link.isEmpty() && !name.isEmpty()) {
+                out.put(link, name);
+            }
+        }
+        return out;
+    }
+
+    /** 别名表 -> 存储串。 */
+    public static String joinAliases(java.util.Map<String, String> aliases) {
+        if (aliases == null || aliases.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : aliases.entrySet()) {
+            if (e.getKey() == null || e.getValue() == null || e.getValue().isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(e.getKey()).append('\t').append(e.getValue());
+        }
+        return sb.toString();
+    }
+
     /** 从一串链接里取第一条能解析的。 */
     public static String firstValid(String existing) {
         for (String l : parse(existing)) {

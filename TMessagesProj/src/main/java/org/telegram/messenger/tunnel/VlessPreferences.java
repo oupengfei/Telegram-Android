@@ -18,6 +18,10 @@ public final class VlessPreferences {
     private static final String KEY_SUB_LINKS = "vless_sub_links";
     /** 订阅地址（只保留一条） */
     private static final String KEY_SUB_URL = "vless_sub_url";
+    /** 自定义节点名：每行 link<TAB>name */
+    private static final String KEY_ALIASES = "vless_aliases";
+    /** 被用户从订阅里删除的节点（墓碑），下次更新时过滤掉，避免又冒出来 */
+    private static final String KEY_SUB_DELETED = "vless_sub_deleted";
     private static final String KEY_ACTIVE = "vless_active";
     /** 被官方代理临时顶掉的节点：保留 active，等代理关掉后自动恢复 */
     private static final String KEY_SUSPENDED = "vless_suspended";
@@ -71,6 +75,90 @@ public final class VlessPreferences {
                 .apply();
     }
 
+    // ---------------- 节点名（别名） ----------------
+
+    public static java.util.Map<String, String> getAliases() {
+        return VlessStore.parseAliases(
+                MessagesController.getGlobalMainSettings().getString(KEY_ALIASES, ""));
+    }
+
+    public static void setAliases(java.util.Map<String, String> aliases) {
+        MessagesController.getGlobalMainSettings()
+                .edit()
+                .putString(KEY_ALIASES, VlessStore.joinAliases(aliases))
+                .apply();
+    }
+
+    /** 设置/清除别名：name 为空即恢复默认名。 */
+    public static void setAlias(String link, String name) {
+        if (link == null) {
+            return;
+        }
+        java.util.Map<String, String> aliases = getAliases();
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty()) {
+            aliases.remove(link);
+        } else {
+            aliases.put(link, trimmed);
+        }
+        setAliases(aliases);
+    }
+
+    /** 展示用名字：自定义名 > URI 里的备注 > 地址。 */
+    public static String getDisplayName(String link) {
+        if (link == null) {
+            return "";
+        }
+        String alias = getAliases().get(link);
+        if (alias != null && !alias.isEmpty()) {
+            return alias;
+        }
+        try {
+            return VlessUriParser.parse(link).getName();
+        } catch (Throwable ignore) {
+            return VlessUiUtils.maskUrl(link);
+        }
+    }
+
+    // ---------------- 订阅节点删除墓碑 ----------------
+
+    public static List<String> getDeletedSubLinks() {
+        return VlessStore.parse(
+                MessagesController.getGlobalMainSettings().getString(KEY_SUB_DELETED, ""));
+    }
+
+    public static void setDeletedSubLinks(List<String> links) {
+        MessagesController.getGlobalMainSettings()
+                .edit()
+                .putString(KEY_SUB_DELETED, VlessStore.join(links))
+                .apply();
+    }
+
+    public static void markSubLinkDeleted(String link) {
+        if (link == null) {
+            return;
+        }
+        List<String> deleted = getDeletedSubLinks();
+        if (!VlessStore.contains(deleted, link)) {
+            deleted.add(link.trim());
+            setDeletedSubLinks(deleted);
+        }
+    }
+
+    /** 更新订阅后清掉已经不在订阅里的墓碑，避免无限增长。 */
+    public static void pruneDeletedSubLinks(List<String> currentSubLinks) {
+        List<String> deleted = getDeletedSubLinks();
+        java.util.List<String> kept = new java.util.ArrayList<>();
+        for (String d : deleted) {
+            if (VlessStore.contains(currentSubLinks, d)) {
+                kept.add(d);
+            }
+        }
+        if (kept.size() != deleted.size()) {
+            setDeletedSubLinks(kept);
+        }
+    }
+
     /** 展示/选择用的合并列表：手动在前，订阅在后，重复项以手动为准。 */
     public static List<String> getAllLinks() {
         return VlessStore.merge(getLinks(), getSubLinks());
@@ -119,10 +207,6 @@ public final class VlessPreferences {
         if (active == null || !LocalTunnelManager.isRunning()) {
             return null;
         }
-        try {
-            return VlessUriParser.parse(active).getName();
-        } catch (VlessParseException e) {
-            return null;
-        }
+        return getDisplayName(active);
     }
 }
