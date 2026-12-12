@@ -14,6 +14,10 @@ import java.util.List;
 public final class VlessPreferences {
 
     private static final String KEY_LINKS = "vless_links";
+    /** 订阅来源的节点，独立存放：更新订阅只写这个键，永远不碰 vless_links */
+    private static final String KEY_SUB_LINKS = "vless_sub_links";
+    /** 订阅地址（只保留一条） */
+    private static final String KEY_SUB_URL = "vless_sub_url";
     private static final String KEY_ACTIVE = "vless_active";
     /** 被官方代理临时顶掉的节点：保留 active，等代理关掉后自动恢复 */
     private static final String KEY_SUSPENDED = "vless_suspended";
@@ -23,6 +27,59 @@ public final class VlessPreferences {
 
     public static List<String> getLinks() {
         return VlessStore.parse(MessagesController.getGlobalMainSettings().getString(KEY_LINKS, ""));
+    }
+
+    /** 手动添加的节点（历史键名保持不变，已有用户的节点不会被当成订阅节点） */
+    public static List<String> getManualLinks() {
+        return getLinks();
+    }
+
+    public static void setManualLinks(List<String> links) {
+        setLinks(links);
+    }
+
+    /** 订阅来源的节点。 */
+    public static List<String> getSubLinks() {
+        return VlessStore.parse(MessagesController.getGlobalMainSettings().getString(KEY_SUB_LINKS, ""));
+    }
+
+    public static void setSubLinks(List<String> links) {
+        MessagesController.getGlobalMainSettings()
+                .edit()
+                .putString(KEY_SUB_LINKS, VlessStore.join(links))
+                .apply();
+    }
+
+    public static String getSubUrl() {
+        String v = MessagesController.getGlobalMainSettings().getString(KEY_SUB_URL, "");
+        return v == null || v.isEmpty() ? null : v;
+    }
+
+    public static void setSubUrl(String url) {
+        MessagesController.getGlobalMainSettings()
+                .edit()
+                .putString(KEY_SUB_URL, url == null ? "" : url.trim())
+                .apply();
+    }
+
+    /** 清除订阅：地址与订阅节点一起清掉，手动节点不受影响。 */
+    public static void clearSubscription() {
+        MessagesController.getGlobalMainSettings()
+                .edit()
+                .remove(KEY_SUB_URL)
+                .remove(KEY_SUB_LINKS)
+                .apply();
+    }
+
+    /** 展示/选择用的合并列表：手动在前，订阅在后，重复项以手动为准。 */
+    public static List<String> getAllLinks() {
+        return VlessStore.merge(getLinks(), getSubLinks());
+    }
+
+    /** 这条链接是否来自订阅（用于 UI 区分可否单独删除）。 */
+    public static boolean isSubscriptionLink(String link) {
+        return link != null && VlessStore.contains(getSubLinks(), link)
+                && !VlessStore.contains(getLinks(), link);
     }
 
     public static void setLinks(List<String> links) {

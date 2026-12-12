@@ -76,6 +76,28 @@ public final class VlessStore {
         return list;
     }
 
+    /**
+     * 合并"手动"与"订阅"两组节点，用于展示与选择。
+     *
+     * 规则：手动在前、保持原顺序；订阅里与手动重复的链接直接丢弃（手动优先）。
+     * 纯函数，方便单测断言"更新订阅不会动手动节点"。
+     */
+    public static List<String> merge(List<String> manual, List<String> subscription) {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        if (manual != null) {
+            out.addAll(manual);
+        }
+        if (subscription != null) {
+            out.addAll(subscription); // 已存在的不会重复加入
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** 判断某个链接是否在列表中（用于"当前节点是否还在新订阅里"）。 */
+    public static boolean contains(List<String> links, String link) {
+        return links != null && link != null && links.contains(link.trim());
+    }
+
     /** 从一串链接里取第一条能解析的。 */
     public static String firstValid(String existing) {
         for (String l : parse(existing)) {
