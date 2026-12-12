@@ -32,6 +32,35 @@ public final class VlessProxyUi {
 
     private static final int MAX_LINKS = 500;
 
+    /** 当前正在显示的节点列表弹窗，用于状态变化时原地重建 */
+    private static AlertDialog openDialog;
+    private static BaseFragment openFragment;
+    private static boolean rebuilding;
+
+    /** 内核状态变化（连接/断开/切网重建）时刷新弹窗，否则状态文字会停在旧值 */
+    private static final LocalTunnelManager.Listener STATE_LISTENER = (state, message) -> {
+        if (rebuilding) {
+            return;
+        }
+        final BaseFragment fragment = openFragment;
+        if (fragment == null || fragment.getParentActivity() == null) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (rebuilding || openDialog == null) {
+                return;
+            }
+            rebuilding = true;
+            try {
+                openDialog.dismiss();
+            } catch (Throwable ignore) {
+            }
+            openDialog = null;
+            show(fragment);
+            rebuilding = false;
+        });
+    };
+
     private VlessProxyUi() {
     }
 
@@ -53,6 +82,8 @@ public final class VlessProxyUi {
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
 
+        content.addView(statusView(activity, running, active));
+
         if (manual.isEmpty() && sub.isEmpty()) {
             content.addView(hintView(activity,
                     "还没有节点。\n可用下面两项粘贴链接或扫二维码添加，\n也可以到同一级的「订阅」里导入。"));
@@ -60,7 +91,7 @@ public final class VlessProxyUi {
             if (!manual.isEmpty()) {
                 content.addView(sectionHeader(activity, "手动添加 (" + manual.size() + ")"));
                 for (String link : manual) {
-                    content.addView(nodeRow(activity, link, link.equals(active) && running, false, dialogRef, fragment));
+                    content.addView(nodeRow(activity, link, link.equals(active), false, dialogRef, fragment));
                 }
             }
             if (!sub.isEmpty()) {
@@ -69,7 +100,7 @@ public final class VlessProxyUi {
                     if (VlessStore.contains(manual, link)) {
                         continue;
                     }
-                    content.addView(nodeRow(activity, link, link.equals(active) && running, true, dialogRef, fragment));
+                    content.addView(nodeRow(activity, link, link.equals(active), true, dialogRef, fragment));
                 }
             }
         }
@@ -99,6 +130,16 @@ public final class VlessProxyUi {
                     }
                 });
         dialogRef[0] = builder.show();
+        openDialog = dialogRef[0];
+        openFragment = fragment;
+        LocalTunnelManager.addListener(STATE_LISTENER);
+        openDialog.setOnDismissListener(d -> {
+            if (openDialog == d) {
+                openDialog = null;
+                openFragment = null;
+                LocalTunnelManager.removeListener(STATE_LISTENER);
+            }
+        });
     }
 
     // ==================================================================
@@ -555,6 +596,29 @@ public final class VlessProxyUi {
         box.addView(main);
         box.addView(sub);
         return box;
+    }
+
+    /** 顶部状态行：把"连接状态"从圆点里拆出来，圆点只表示选中 */
+    private static View statusView(Activity activity, boolean running, String active) {
+        String text;
+        if (active == null) {
+            text = "状态：未选择节点";
+        } else if (running) {
+            String name = null;
+            try {
+                name = VlessUriParser.parse(active).getName();
+            } catch (VlessParseException ignore) {
+            }
+            text = "状态：已连接" + (name == null ? "" : " · " + name);
+        } else {
+            text = "状态：已断开（点节点重新连接）";
+        }
+        TextView tv = new TextView(activity);
+        tv.setText(text);
+        tv.setTextSize(13);
+        tv.setTextColor(TelegramUi.hintColor(activity));
+        tv.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(10));
+        return tv;
     }
 
     private static View hintView(Activity activity, String text) {
