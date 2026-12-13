@@ -26308,6 +26308,11 @@ public class ChatActivity extends BaseFragment implements
     private Pattern sponsoredUrlPattern;
     private MessageObject botSponsoredMessage;
     private void addSponsoredMessages(boolean animated) {
+        // 推广消息已在 MessagesController 层关闭，这里再挡一次：
+        // 防止旧缓存或其它调用路径绕过主开关
+        if (MessagesController.DISABLE_SPONSORED_MESSAGES) {
+            return;
+        }
         if (sponsoredMessagesAdded || chatMode != 0 || !ChatObject.isChannel(currentChat) && !UserObject.isBot(currentUser) || !forwardEndReached[0] || getUserConfig().isPremium() && getMessagesController().isSponsoredDisabled() || isReport()) {
             return;
         }

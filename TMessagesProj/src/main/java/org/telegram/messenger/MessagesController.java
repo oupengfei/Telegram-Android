@@ -19903,7 +19903,17 @@ public class MessagesController extends BaseController implements NotificationCe
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_REACTIONS_READ);
     }
 
+    /**
+     * 本分支关闭频道推广消息（Sponsored Messages）。
+     * 置为 true 时：客户端不请求、不缓存、不展示；messages.getSponsoredMessages 的网络请求也不会发出。
+     * 关闭方式只影响客户端展示层，不涉及 Premium 身份判定。
+     */
+    public static final boolean DISABLE_SPONSORED_MESSAGES = true;
+
     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
+        if (DISABLE_SPONSORED_MESSAGES) {
+            return null;
+        }
         SponsoredMessagesInfo info = sponsoredMessages.get(dialogId);
         if (info != null && (info.loading || Math.abs(SystemClock.elapsedRealtime() - info.loadTime) <= 5 * 60 * 1000)) {
             return info;

@@ -196,6 +196,11 @@ public static VideoAds make(
     private void load() {
         if (loading || loaded) return;
 
+        // 本分支关闭推广消息：查看器里的视频广告同样不再请求
+        if (MessagesController.getInstance(currentAccount).DISABLE_SPONSORED_MESSAGES) {
+            return;
+        }
+
         if (UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).isSponsoredDisabled()) {
             return;
         }
