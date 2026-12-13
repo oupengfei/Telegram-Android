@@ -36,6 +36,18 @@ public final class VlessProxyUi {
     private static AlertDialog openDialog;
     private static BaseFragment openFragment;
     private static boolean rebuilding;
+    /** 上次显示时间：删除当前节点会触发状态回调，用它跳过紧跟其后的重复重建（否则会闪一下） */
+    private static long lastShowAt;
+
+    private static void dismissOpenDialog() {
+        if (openDialog != null) {
+            try {
+                openDialog.dismiss();
+            } catch (Throwable ignore) {
+            }
+            openDialog = null;
+        }
+    }
 
     /** 内核状态变化（连接/断开/切网重建）时刷新弹窗，否则状态文字会停在旧值 */
     private static final LocalTunnelManager.Listener STATE_LISTENER = (state, message) -> {
@@ -50,14 +62,17 @@ public final class VlessProxyUi {
             if (rebuilding || openDialog == null) {
                 return;
             }
+            // 刚重建过就跳过：删除当前节点会同时触发 disconnect 的状态回调，
+            // 否则会出现"关→开→关→开"的闪烁
+            if (System.currentTimeMillis() - lastShowAt < 300) {
+                return;
+            }
             rebuilding = true;
             try {
-                openDialog.dismiss();
-            } catch (Throwable ignore) {
+                show(fragment);
+            } finally {
+                rebuilding = false;
             }
-            openDialog = null;
-            show(fragment);
-            rebuilding = false;
         });
     };
 
@@ -73,6 +88,9 @@ public final class VlessProxyUi {
         if (activity == null) {
             return;
         }
+        // 关键：先关掉可能还开着的旧弹窗，否则会叠成两层
+        dismissOpenDialog();
+        lastShowAt = System.currentTimeMillis();
         final List<String> manual = VlessPreferences.getManualLinks();
         final List<String> sub = VlessPreferences.getSubLinks();
         final String active = VlessPreferences.getActive();
@@ -151,6 +169,8 @@ public final class VlessProxyUi {
         if (activity == null) {
             return;
         }
+        dismissOpenDialog();
+        lastShowAt = System.currentTimeMillis();
         final String url = VlessPreferences.getSubUrl();
         final int count = VlessPreferences.getSubLinks().size();
 

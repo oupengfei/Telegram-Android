@@ -3968,6 +3968,37 @@ public class AndroidUtilities {
     }
 
     /**
+     * 是否有照片/视频访问权。
+     *
+     * Android 14 起用户可选择"只允许部分照片"，系统授予的是 READ_MEDIA_VISUAL_USER_SELECTED，
+     * 此时 READ_MEDIA_IMAGES 仍是 DENIED。若只看后者，就会每次启动都重新申请，
+     * 系统便反复弹"允许访问更多照片与视频"。
+     *
+     * @param needVideo 是否同时需要视频权限
+     */
+    public static boolean hasMediaAccess(Context context, boolean needVideo) {
+        if (context == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= 34
+                && context.checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                == PackageManager.PERMISSION_GRANTED) {
+            return true;
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            boolean images = context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES)
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean video = context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO)
+                    == PackageManager.PERMISSION_GRANTED;
+            return images && (!needVideo || video);
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            return context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    /**
      * 是否已有"读取共享存储/相册"的运行时权限。
      * 启动阶段不该为了建目录去申请它——没权限时直接跳过，等用户真正需要（保存/选图）再申请。
      */
