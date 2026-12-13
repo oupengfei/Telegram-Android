@@ -164,6 +164,9 @@ android {
 
         multiDexEnabled true
 
+        // 构建号（如 r33）：由 CI 通过环境变量 OPFGRAM_BUILD 注入，本地构建为 dev
+        buildConfigField "String", "OPFGRAM_BUILD", "\"" + (System.getenv("OPFGRAM_BUILD") ?: "dev") + "\""
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'

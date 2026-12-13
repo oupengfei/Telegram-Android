@@ -171,6 +171,8 @@ jobs:
         env:
           # push 触发时默认编 debug：release 会跑 R8，首次验证不该引入混淆变量
           TASK: ${{ inputs.task || ':TMessagesProj_App:assembleAfatDebug' }}
+          # 构建号写进设置页版本号，与产物名 telegram-apk-<N> 同源
+          OPFGRAM_BUILD: "r${{ github.run_number }}"
         run: |
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace \
