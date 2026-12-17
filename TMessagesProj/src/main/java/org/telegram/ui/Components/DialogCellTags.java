@@ -107,7 +107,8 @@ public class DialogCellTags {
         final AccountInstance account = AccountInstance.getInstance(currentAccount);
         final MessagesController controller = MessagesController.getInstance(currentAccount);
 
-        if (!(controller.folderTags && account.getUserConfig().isPremium())) {
+        // 文件夹标签只受 folderTags 控制（已支持本地开关）；不再要求 Premium，见需求 F1
+        if (!controller.folderTags) {
             final boolean wasEmpty = tags.isEmpty();
             tags.clear();
             return !wasEmpty;
