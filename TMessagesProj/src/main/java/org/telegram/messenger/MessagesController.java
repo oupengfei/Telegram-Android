@@ -611,6 +611,10 @@ public class MessagesController extends BaseController implements NotificationCe
 
 
     public boolean folderTags;
+    /** 本地"显示文件夹标签"开关（仅本机；复用客户端渲染，不伪造 Premium） */
+    private boolean folderTagsLocal;
+    /** 服务器下发的 tags_enabled，与本地开关分开存 */
+    private boolean folderTagsServer;
 
     public void getNextReactionMention(long dialogId, long topicId, int count, Consumer<Integer> callback) {
         getNextReactionMentionInternal(dialogId, topicId, count, true, callback);
@@ -1682,7 +1686,9 @@ public class MessagesController extends BaseController implements NotificationCe
         transcribeAudioTrialCooldownUntil = mainPreferences.getInt("transcribeAudioTrialCooldownUntil", 0);
         storyQualityFull = mainPreferences.getBoolean("storyQualityFull", true);
         savedViewAsChats = mainPreferences.getBoolean("savedViewAsChats", false);
-        folderTags = mainPreferences.getBoolean("folderTags", false);
+        folderTagsServer = mainPreferences.getBoolean("folderTags", false);
+        folderTagsLocal = mainPreferences.getBoolean("folderTagsLocal", false);
+        folderTags = folderTagsLocal || folderTagsServer;
         webAppAllowedProtocols = mainPreferences.getStringSet("webAppAllowedProtocols", new HashSet<>(Arrays.asList("http", "https")));
         ignoreRestrictionReasons = mainPreferences.getStringSet("ignoreRestrictionReasons", new HashSet<>(Arrays.asList()));
         starrefStartParamPrefixes = mainPreferences.getStringSet("starrefStartParamPrefixes", new HashSet<>(Arrays.asList("_tgr_")));
@@ -2314,11 +2320,16 @@ public class MessagesController extends BaseController implements NotificationCe
                 });
             } else if (response instanceof TLRPC.TL_messages_dialogFilters) {
                 TLRPC.TL_messages_dialogFilters res = (TLRPC.TL_messages_dialogFilters) response;
-                if (folderTags != res.tags_enabled) {
-                    setFolderTags(res.tags_enabled);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
-                    });
+                if (folderTagsServer != res.tags_enabled) {
+                    folderTagsServer = res.tags_enabled;
+                    mainPreferences.edit().putBoolean("folderTags", res.tags_enabled).apply();
+                    boolean merged = folderTagsLocal || folderTagsServer;
+                    if (folderTags != merged) {
+                        folderTags = merged;
+                        AndroidUtilities.runOnUIThread(() -> {
+                            getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+                        });
+                    }
                 }
                 getMessagesStorage().checkLoadedRemoteFilters(res.filters, () -> {
                     if (onLoadedRemoteFilters != null) {
@@ -22606,7 +22617,22 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void setFolderTags(boolean value) {
-        mainPreferences.edit().putBoolean("folderTags", folderTags = value).apply();
+        folderTagsServer = value;
+        mainPreferences.edit().putBoolean("folderTags", value).apply();
+        folderTags = folderTagsLocal || folderTagsServer;
+    }
+
+    /** 仅本机切换"显示文件夹标签"：不请求服务端、不影响 Premium 权益 */
+    public void setFolderTagsLocal(boolean value) {
+        folderTagsLocal = value;
+        mainPreferences.edit().putBoolean("folderTagsLocal", value).apply();
+        boolean merged = folderTagsLocal || folderTagsServer;
+        if (merged != folderTags) {
+            folderTags = merged;
+            AndroidUtilities.runOnUIThread(() -> {
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+            });
+        }
     }
 
     public boolean isStoryQualityFullOnAccount() {

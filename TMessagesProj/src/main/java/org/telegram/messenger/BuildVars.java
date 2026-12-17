@@ -27,6 +27,8 @@ public class BuildVars {
     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
     /** 构建号（如 r33），由 CI 注入；本地构建为 dev。显示在设置页版本号处 */
     public static String OPFGRAM_BUILD = BuildConfig.OPFGRAM_BUILD;
+    /** 隐藏设置里的付费/商业化入口（高级版 / 星星 / 企业版 / 发送礼物 等） */
+    public static final boolean HIDE_PREMIUM_ENTRIES = true;
 
     public static int APP_ID = 4;
     public static String APP_HASH = "014b35b6184100b085b0d0572f9b5103";
